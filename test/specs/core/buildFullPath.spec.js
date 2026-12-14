@@ -5,6 +5,10 @@ describe('helpers::buildFullPath', function () {
     expect(buildFullPath('https://api.github.com', '/users')).toBe('https://api.github.com/users');
   });
 
+  it('should remove repeated trailing slashes from baseURL when combining URLs', function () {
+    expect(buildFullPath('https://api.github.com///', '/users')).toBe('https://api.github.com/users');
+  });
+
   it('should not combine the URLs when the requestedURL is absolute', function () {
     expect(buildFullPath('https://api.github.com', 'https://api.example.com/users')).toBe('https://api.example.com/users');
   });
@@ -23,6 +27,19 @@ describe('helpers::buildFullPath', function () {
 
   it('should combine URLs when the baseURL and requestedURL are relative', function () {
     expect(buildFullPath('/api', '/users')).toBe('/api/users');
+  });
+
+  it('should keep the request on the current origin with a slash-only baseURL when allowAbsoluteUrls is false', function () {
+    [
+      '\\\\other.example/users',
+      '/\\other.example/users',
+      '\t/other.example/users',
+      '//other.example/users'
+    ].forEach(function (url) {
+      var fullPath = buildFullPath('/', url, false);
+
+      expect(resolveHost(fullPath)).toBe(resolveHost('/'));
+    });
   });
 
 });

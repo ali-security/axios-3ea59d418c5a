@@ -544,4 +544,50 @@ describe('requests', function () {
         expect(error.message).toEqual('Unsupported protocol ftp:')
       })
   });
+
+  describe('slash-only baseURL', function () {
+    var URLS = [
+      '\\\\other.example/users',
+      '/\\other.example/users',
+      '\t/other.example/users',
+      '//other.example/users'
+    ];
+
+    URLS.forEach(function (url) {
+      it('should keep the xhr request for ' + JSON.stringify(url) + ' on the current origin', function (done) {
+        axios.get(url, { baseURL: '/', allowAbsoluteUrls: false });
+
+        getAjaxRequest().then(function (request) {
+          expect(resolveHost(request.url)).toBe(resolveHost('/'));
+          request.respondWith({
+            status: 200
+          });
+          done();
+        }, done.fail);
+      });
+
+      it('should keep the fetch request for ' + JSON.stringify(url) + ' on the current origin', function (done) {
+        var originalFetch = window.fetch;
+        var calls = [];
+
+        window.fetch = function (request) {
+          calls.push(request);
+          return Promise.resolve(new Response('ok'));
+        };
+
+        function check() {
+          window.fetch = originalFetch;
+          expect(calls.length).toBe(1);
+          expect(calls.length && resolveHost(calls[0].url)).toBe(resolveHost('/'));
+          done();
+        }
+
+        axios.get(url, {
+          adapter: 'fetch',
+          baseURL: '/',
+          allowAbsoluteUrls: false
+        }).then(check, check);
+      });
+    });
+  });
 });
