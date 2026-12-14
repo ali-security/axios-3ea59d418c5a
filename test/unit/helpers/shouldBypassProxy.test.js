@@ -256,4 +256,55 @@ describe('helpers::shouldBypassProxy', () => {
       assert.strictEqual(shouldBypassProxy('http://[::ffff:7f00:1]:8080/'), true);
     });
   });
+
+  // GHSA-g987-ghpm-49w8: request hostnames are canonicalized by the WHATWG URL
+  // parser (punycode for IDN, compressed lowercase IPv6), so NO_PROXY entries
+  // must be canonicalized the same way or the bypass policy silently fails.
+  describe('equivalent host spellings in no_proxy entries', () => {
+    it('should match equivalent host spellings in bypass entries', () => {
+      [
+        ['bücher.example', 'http://xn--bcher-kva.example/', true],
+        ['xn--bcher-kva.example', 'http://bücher.example/', true],
+        ['.bücher.example', 'http://child.xn--bcher-kva.example/', true],
+        ['*.bücher.example:8080', 'http://child.bücher.example:8080/', true],
+        ['*.bücher.example:8080', 'http://child.bücher.example:8081/', false],
+        ['bücher.example', 'http://other.example/', false],
+        ['[2001:0db8:0000:0000:0000:0000:0000:0001]', 'http://[2001:db8::1]/', true],
+        ['2001:db8:0:0:0:0:0:1', 'http://[2001:db8::1]/', true],
+        ['[2001:db8:0:0:0:0:0:1]:8080', 'http://[2001:db8::1]:8081/', false],
+        ['[2001:db8::1]', 'http://[2001:db8::2]/', false],
+      ].forEach(([entry, location, expected]) => {
+        setNoProxy(entry);
+
+        assert.strictEqual(shouldBypassProxy(location), expected, entry);
+      });
+    });
+
+    it('should bypass proxy for a Unicode (IDN) no_proxy entry', () => {
+      setNoProxy('internal.bücher.example');
+
+      assert.strictEqual(shouldBypassProxy('http://internal.bücher.example/'), true);
+      assert.strictEqual(shouldBypassProxy('http://internal.xn--bcher-kva.example/'), true);
+    });
+
+    it('should bypass proxy for a Unicode (IDN) no_proxy entry with a trailing dot', () => {
+      setNoProxy('bücher.example.');
+
+      assert.strictEqual(shouldBypassProxy('http://bücher.example/'), true);
+    });
+
+    it('should bypass proxy for an expanded IPv6 no_proxy entry with an explicit port', () => {
+      setNoProxy('[2001:db8:0:0:0:0:0:1]:8080');
+
+      assert.strictEqual(shouldBypassProxy('http://[2001:db8::1]:8080/'), true);
+      assert.strictEqual(shouldBypassProxy('http://[2001:db8::1]:8081/'), false);
+    });
+
+    it('should bypass proxy for an uppercase zero-padded IPv6 no_proxy entry', () => {
+      setNoProxy('FD00:0000:0000:0000:0000:0000:0000:00AB');
+
+      assert.strictEqual(shouldBypassProxy('http://[fd00::ab]/'), true);
+      assert.strictEqual(shouldBypassProxy('http://[fd00::ac]/'), false);
+    });
+  });
 });
