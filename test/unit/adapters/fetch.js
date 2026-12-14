@@ -56,6 +56,54 @@ describe('supports fetch with nodejs', function () {
     assert.strictEqual(data.injected, null);
   });
 
+  it('should allow request interceptors to encode Unicode header values before fetch sends them', async () => {
+    server = await startHTTPServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          oprtName: req.headers.oprtname
+        })
+      );
+    });
+
+    const instance = axios.create({
+      baseURL: LOCAL_SERVER_URL,
+      adapter: 'fetch'
+    });
+
+    instance.interceptors.request.use((config) => {
+      config.headers.oprtName = encodeURIComponent(config.headers.oprtName);
+      return config;
+    });
+
+    const {data} = await instance.get('/', {
+      headers: {
+        oprtName: '请求用户'
+      }
+    });
+
+    assert.strictEqual(data.oprtName, encodeURIComponent('请求用户'));
+  });
+
+  it('should sanitize unencoded Unicode headers before passing them to fetch', async () => {
+    server = await startHTTPServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          xTest: req.headers['x-test']
+        })
+      );
+    });
+
+    const {data} = await fetchAxios.get('/', {
+      headers: {
+        'x-test': '请求用户'
+      }
+    });
+
+    assert.strictEqual(data.xTest, '');
+  });
+
   describe('responses', async () => {
     it(`should support text response type`, async () => {
       const originalData = 'my data';

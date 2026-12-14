@@ -171,4 +171,36 @@ describe('headers', function () {
       testHeaderValue(request.requestHeaders, 'Injected', undefined);
     });
   });
+
+  it('should allow request interceptors to encode Unicode header values before XHR sends them', async () => {
+    const instance = axios.create({adapter: 'xhr'});
+
+    instance.interceptors.request.use((config) => {
+      config.headers.oprtName = encodeURIComponent(config.headers.oprtName);
+      return config;
+    });
+
+    instance.get('/foo', {
+      headers: {
+        oprtName: '请求用户'
+      }
+    });
+
+    await getAjaxRequest().then(function (request) {
+      expect(request.requestHeaders.oprtName).toEqual(encodeURIComponent('请求用户'));
+    });
+  });
+
+  it('should sanitize unencoded Unicode headers before passing them to XHR', async () => {
+    axios.get('/foo', {
+      adapter: 'xhr',
+      headers: {
+        oprtName: '请求用户'
+      }
+    });
+
+    await getAjaxRequest().then(function (request) {
+      expect(request.requestHeaders.oprtName).toEqual('');
+    });
+  });
 });
